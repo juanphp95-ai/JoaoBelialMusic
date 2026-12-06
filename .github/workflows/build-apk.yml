@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar proyecto
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
       - name: Instalar Java 17
@@ -30,24 +30,41 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Descomprimir ZIP
+      - name: Descomprimir proyecto
         run: |
-          mkdir proyecto
-          unzip -q Joao_Belial_Music_GitHub_APK_Builder.zip -d proyecto
-          find proyecto -name settings.gradle.kts
+          mkdir -p proyecto
+          unzip -q .github/workflows/Joao_Belial_Music_GitHub_APK_Builder.zip -d proyecto
+          echo "Contenido del ZIP:"
+          find proyecto -maxdepth 4 -type f | head -100
+
+      - name: Buscar proyecto Android
+        id: locate
+        run: |
+          SETTINGS=$(find proyecto -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: No se encontró settings.gradle ni settings.gradle.kts"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Proyecto encontrado: $PROJECT_DIR"
 
       - name: Compilar APK
-        id: build
         run: |
-          PROJECT_DIR=$(dirname "$(find proyecto -name settings.gradle.kts | head -n 1)")
-          gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
-          echo "apk_path=$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+          cd "${{ steps.locate.outputs.project_dir }}"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: Joao-Belial-Music-APK
-          path: ${{ steps.build.outputs.apk_path }}
+          path: proyecto/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 30
-
-
